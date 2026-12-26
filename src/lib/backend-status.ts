@@ -1,0 +1,31 @@
+import { useEffect, useState } from 'react';
+
+const APP_ID = import.meta.env.VITE_ADAEO_APP_ID as string | undefined;
+const STATUS_URL =
+  (import.meta.env.VITE_ADAEO_STATUS_URL as string | undefined) ||
+  'https://adaeo.ai/api/vibe-coding/status';
+const POLL_MS = 5000;
+
+export function useBackendReady(): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (!APP_ID) { setReady(true); return; }
+    if (ready) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function poll() {
+      try {
+        const res = await fetch(`${STATUS_URL}?v=2&id=${encodeURIComponent(APP_ID!)}`);
+        const json = await res.json().catch(() => ({}));
+        if (!cancelled && json.ready) { setReady(true); return; }
+        if (json.partial) return; // building stopped part way: the sample data stays, and says so
+      } catch {
+        // network hiccup on the status check itself — retry next tick
+      }
+      if (!cancelled) timer = setTimeout(poll, POLL_MS);
+    }
+    poll();
+    return () => { cancelled = true; if (timer) clearTimeout(timer); };
+  }, [ready]);
+  return ready;
+}
